@@ -1,0 +1,38 @@
+name: Try Codex
+on:
+  push:
+    branches: ['try/**']
+permissions:
+  contents: read
+jobs:
+  codex-sandbox:
+    name: Inside Codex's own sandbox (windows-latest, ${{ matrix.sandbox }})
+    # On Windows, Codex does not tell a command that it runs in a sandbox. No account is needed for this.
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        sandbox: [elevated]
+        jobs: [1, 2]
+        machine: [a, b, c, d]
+    env:
+      CODEX_WINDOWS_SANDBOX: ${{ matrix.sandbox }}
+      BROWSER_SENSE_E2E_SCRATCH: C:\scratch  # the sandbox closes the folders above TEMP
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: '22'
+      - run: npm install --global @openai/codex@0.179.0
+      - run: mkdir C:\scratch
+      # One at a time: the stronger sandbox gives its accounts on this computer a new password each time.
+      - shell: bash
+        run: |
+          for n in 1 2 3; do python scripts/e2e.py codex_sandbox --jobs ${{ matrix.jobs }} > out.txt 2>&1 && echo "RESULT jobs=${{ matrix.jobs }} round=$n ok" || { echo "RESULT jobs=${{ matrix.jobs }} round=$n FAILED"; grep -o 'windows sandbox failed[^\\]*' out.txt | sort | uniq -c || tail -5 out.txt; }; done
+
